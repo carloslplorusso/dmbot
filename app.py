@@ -27,6 +27,7 @@ ACCESS_TOKEN = os.environ.get("ACCESS_TOKEN", "").strip()
 IG_ACCOUNT_ID = os.environ.get("IG_ACCOUNT_ID", "").strip()
 APP_SECRET = os.environ.get("APP_SECRET", "").strip()  # Opcional: valida firma X-Hub-Signature-256
 GRAPH_API_VERSION = os.environ.get("GRAPH_API_VERSION", "v21.0").strip()
+GRAPH_API_BASE_URL = os.environ.get("GRAPH_API_BASE_URL", "").strip()
 COOLDOWN_SECONDS = int(os.environ.get("COOLDOWN_SECONDS", "60"))
 
 MAX_PROCESSED_IDS = 1000
@@ -135,12 +136,22 @@ def registrar_envio(sender_id: str) -> None:
             last_reply_by_sender.pop(uid, None)
 
 
+def obtener_base_url_graph() -> str:
+    """Usa graph.instagram.com para tokens IGAA... y graph.facebook.com para tokens EAA..."""
+    if GRAPH_API_BASE_URL:
+        return GRAPH_API_BASE_URL.rstrip("/")
+    if ACCESS_TOKEN.startswith("IG"):
+        return "https://graph.instagram.com"
+    return "https://graph.facebook.com"
+
+
 def enviar_mensaje(recipient_id: str, texto: str) -> bool:
     if not ACCESS_TOKEN or not IG_ACCOUNT_ID:
         logger.error("No se puede enviar DM: faltan ACCESS_TOKEN o IG_ACCOUNT_ID.")
         return False
 
-    url = f"https://graph.instagram.com/{GRAPH_API_VERSION}/{IG_ACCOUNT_ID}/messages"
+    base_url = obtener_base_url_graph()
+    url = f"{base_url}/{GRAPH_API_VERSION}/{IG_ACCOUNT_ID}/messages"
     headers = {
         "Authorization": f"Bearer {ACCESS_TOKEN}",
         "Content-Type": "application/json",
