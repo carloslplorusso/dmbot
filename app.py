@@ -80,7 +80,7 @@ MENSAJES_FARMACO = (
     (
         "Con gusto le compartimos la información del curso Fármaco Fácil.\n\n"
         "Puede consultar el temario completo, detalles e inscripción directamente en nuestra plataforma oficial:\n"
-        "https://drcarlospetit.com"
+        "https://drcarlospetit.com/farmacofacil"
     ),
 )
 
@@ -91,14 +91,16 @@ PALABRAS_HUMANO = (
     "comunicarme con el doctor",
     "comunicarme con el dr",
     "consulta personal",
+    "whatsapp",
     "asesor",
     "humano",
 )
 
 MENSAJES_HUMANO = (
     (
-        "Perfecto. Hemos derivado su mensaje al Dr. Carlos Petit.\n\n"
-        "Por favor, deje su consulta detallada a continuación y le responderemos personalmente a la brevedad posible."
+        "Con gusto. Para comunicarse directamente con el Dr. Carlos Petit, "
+        "por favor envíe un mensaje de WhatsApp al +1 321 900 5570 o toque el siguiente enlace:\n\n"
+        "https://wa.me/13219005570"
     ),
 )
 
