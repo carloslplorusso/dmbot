@@ -37,7 +37,36 @@ REQUEST_TIMEOUT_SECONDS = 10
 processed_message_ids: OrderedDict[str, float] = OrderedDict()
 last_reply_by_sender: dict[str, float] = {}
 
-PALABRAS_CURSO = (
+PALABRAS_ANATOMY = (
+    "easy anatomy",
+    "anatomia",
+    "anatomy",
+    "inscribo",
+    "nscribo",
+    "metodos de pago",
+    "metodo de pago",
+    "pago",
+    "registro",
+    "registrar",
+    "material de apoyo",
+    "material",
+)
+
+MENSAJES_ANATOMY = (
+    (
+        "En EASY ANATOMY veremos en 3D todo lo que necesitas para aprender Anatomía:\n\n"
+        "✅ N. Trigémino: Bloqueos anestésicos sin fallas.\n"
+        "✅ N. Facial: Zonas de peligro para operar seguro.\n"
+        "✅ Carótida Externa y Músculos: Control de hemorragias, infecciones y colgajos.\n\n"
+        "🗓️ 3 Clases en Vivo por Zoom: 2, 9 y 16 de Diciembre (8:00 PM VET).\n"
+        "🎥 Material de estudio + 20 días de grabaciones en HD en tu aula virtual.\n"
+        "🔥 $29 USD (o en Bs. a tasa BCV).\n\n"
+        "Para Inscripciones y más información toca la siguiente imagen:"
+    ),
+    "https://drcarlospetit.com/anatomy",
+)
+
+PALABRAS_CURSO_GENERAL = (
     "curso",
     "cursos",
     "precio",
@@ -45,23 +74,22 @@ PALABRAS_CURSO = (
     "informacion",
     "info",
     "inscripcion",
-    "inscribo",
-    "pago",
     "clase",
     "clases",
     "farmaco",
-    "anatomia",
-    "anatomy",
-    "easy anatomy",
     "blue sky",
     "implantes",
 )
 
-RESPUESTA_CURSOS = (
-    "¡Hola! Gracias por escribirnos. Aquí tienes toda la información, "
-    "temarios e inscripción de nuestros cursos disponibles: "
-    "https://drcarlospetit.com"
+MENSAJES_CURSO_GENERAL = (
+    (
+        "¡Hola! Gracias por escribirnos. Aquí tienes toda la información, "
+        "temarios e inscripción de nuestros cursos disponibles: "
+        "https://drcarlospetit.com"
+    ),
 )
+
+PAUSA_ENTRE_MENSAJES_SEGUNDOS = 1.0
 
 
 def validar_configuracion_inicial() -> None:
@@ -191,13 +219,58 @@ def enviar_mensaje(recipient_id: str, texto: str) -> bool:
         return False
 
 
+def proviene_de_anuncio(messaging_event: dict) -> bool:
+    """Detecta si el DM llegó desde un anuncio pago de Instagram (Click-to-Instagram-DM)."""
+    posibles_referrals = [
+        messaging_event.get("referral"),
+        (messaging_event.get("message") or {}).get("referral"),
+        (messaging_event.get("postback") or {}).get("referral"),
+    ]
+    for ref in posibles_referrals:
+        if not isinstance(ref, dict):
+            continue
+        source = str(ref.get("source", "")).upper()
+        if source == "ADS" or ref.get("ad_id") or ref.get("ads_context_data"):
+            return True
+    return False
+
+
+def enviar_secuencia(recipient_id: str, mensajes: tuple[str, ...]) -> bool:
+    """Envía uno o varios mensajes en orden, con breve pausa para conservar la secuencia."""
+    al_menos_uno_enviado = False
+    for indice, texto in enumerate(mensajes):
+        if indice > 0 and PAUSA_ENTRE_MENSAJES_SEGUNDOS > 0:
+            time.sleep(PAUSA_ENTRE_MENSAJES_SEGUNDOS)
+        if enviar_mensaje(recipient_id, texto):
+            al_menos_uno_enviado = True
+        else:
+            break
+    return al_menos_uno_enviado
+
+
+def seleccionar_respuesta(texto_normalizado: str, es_anuncio: bool) -> tuple[str, tuple[str, ...]] | None:
+    """Devuelve (categoria, mensajes) según prioridad: Anuncio/Anatomy > Cursos general."""
+    if es_anuncio or any(palabra in texto_normalizado for palabra in PALABRAS_ANATOMY):
+        return ("easy_anatomy", MENSAJES_ANATOMY)
+
+    if any(palabra in texto_normalizado for palabra in PALABRAS_CURSO_GENERAL):
+        return ("cursos_general", MENSAJES_CURSO_GENERAL)
+
+    return None
+
+
 def procesar_evento_mensaje(messaging_event: dict) -> None:
     message = messaging_event.get("message")
-    if not message:
+    postback = messaging_event.get("postback")
+    es_anuncio = proviene_de_anuncio(messaging_event)
+
+    if not message and not postback and not es_anuncio:
         return
 
     # Prevención de bucles: ignorar ecos, mensajes borrados o no soportados
-    if message.get("is_echo") or message.get("is_deleted") or message.get("is_unsupported"):
+    if message and (
+        message.get("is_echo") or message.get("is_deleted") or message.get("is_unsupported")
+    ):
         logger.debug("Evento ignorado (echo/deleted/unsupported).")
         return
 
@@ -211,30 +284,50 @@ def procesar_evento_mensaje(messaging_event: dict) -> None:
         logger.debug("Mensaje propio ignorado (sender_id == IG_ACCOUNT_ID).")
         return
 
-    message_id = message.get("mid")
-    if es_mensaje_duplicado(message_id):
-        logger.info("Mensaje duplicado ignorado (mid=%s).", message_id)
+    if message:
+        event_id = message.get("mid")
+        texto_original = message.get("text", "")
+    elif postback:
+        event_id = postback.get("mid") or f"postback:{sender_id}:{messaging_event.get('timestamp')}"
+        texto_original = postback.get("title") or postback.get("payload") or ""
+    else:
+        event_id = f"referral:{sender_id}:{messaging_event.get('timestamp')}"
+        texto_original = ""
+
+    if es_mensaje_duplicado(event_id):
+        logger.info("Evento duplicado ignorado (id=%s).", event_id)
         return
 
-    texto_original = message.get("text")
-    if not texto_original:
+    if not texto_original and not es_anuncio:
         logger.debug("Mensaje sin texto (posible adjunto/reacción) de %s.", sender_id)
         return
 
     texto_normalizado = normalizar_texto(texto_original)
-    logger.info("DM recibido de %s (mid=%s): %r", sender_id, message_id, texto_original)
+    logger.info(
+        "DM recibido de %s (id=%s, ad=%s): %r",
+        sender_id,
+        event_id,
+        es_anuncio,
+        texto_original,
+    )
 
-    if any(palabra in texto_normalizado for palabra in PALABRAS_CURSO):
-        if esta_en_cooldown(sender_id):
-            logger.info(
-                "Cooldown activo (%ss) para %s; se omite respuesta repetida.",
-                COOLDOWN_SECONDS,
-                sender_id,
-            )
-            return
+    seleccion = seleccionar_respuesta(texto_normalizado, es_anuncio)
+    if not seleccion:
+        return
 
-        if enviar_mensaje(sender_id, RESPUESTA_CURSOS):
-            registrar_envio(sender_id)
+    categoria, mensajes = seleccion
+    if esta_en_cooldown(sender_id):
+        logger.info(
+            "Cooldown activo (%ss) para %s; se omite respuesta (%s).",
+            COOLDOWN_SECONDS,
+            sender_id,
+            categoria,
+        )
+        return
+
+    logger.info("Enviando secuencia '%s' (%d mensajes) a %s.", categoria, len(mensajes), sender_id)
+    if enviar_secuencia(sender_id, mensajes):
+        registrar_envio(sender_id)
 
 
 @app.route("/", methods=["GET"])
