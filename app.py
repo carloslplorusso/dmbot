@@ -477,8 +477,10 @@ def recibir_eventos():
         logger.warning("Payload POST inválido o vacío en /webhook.")
         return "Payload inválido", 400
 
+    logger.info("Webhook POST recibido: %s", data)
+
     if data.get("object") != "instagram":
-        logger.debug("Objeto ignorado: %s", data.get("object"))
+        logger.info("Objeto ignorado: %s", data.get("object"))
         return "EVENT_IGNORED", 200
 
     for entry in data.get("entry", []):
@@ -486,7 +488,16 @@ def recibir_eventos():
             try:
                 procesar_evento_mensaje(messaging_event)
             except Exception as exc:
-                logger.exception("Error inesperado procesando evento: %s", exc)
+                logger.exception("Error inesperado procesando evento messaging: %s", exc)
+
+        for change in entry.get("changes", []):
+            if change.get("field") in ("messages", "messaging_postbacks", "messaging_referral"):
+                valor = change.get("value")
+                if isinstance(valor, dict):
+                    try:
+                        procesar_evento_mensaje(valor)
+                    except Exception as exc:
+                        logger.exception("Error inesperado procesando evento changes: %s", exc)
 
     return "EVENT_RECEIVED", 200
 
