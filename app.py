@@ -29,13 +29,17 @@ APP_SECRET = os.environ.get("APP_SECRET", "").strip()  # Opcional: valida firma 
 GRAPH_API_VERSION = os.environ.get("GRAPH_API_VERSION", "v21.0").strip()
 GRAPH_API_BASE_URL = os.environ.get("GRAPH_API_BASE_URL", "").strip()
 COOLDOWN_SECONDS = int(os.environ.get("COOLDOWN_SECONDS", "60"))
+WELCOME_COOLDOWN_SECONDS = int(os.environ.get("WELCOME_COOLDOWN_SECONDS", "86400"))  # 24 h
+HANDOFF_PAUSE_SECONDS = int(os.environ.get("HANDOFF_PAUSE_SECONDS", "86400"))  # 24 h
 
 MAX_PROCESSED_IDS = 1000
 REQUEST_TIMEOUT_SECONDS = 10
 
-# Cachés en memoria para evitar respuestas duplicadas y spam
+# Cachés en memoria para evitar duplicados, spam e interrupciones a respuestas manuales
 processed_message_ids: OrderedDict[str, float] = OrderedDict()
-last_reply_by_sender: dict[str, float] = {}
+last_reply_by_sender_cat: dict[tuple[str, str], float] = {}
+human_handoff_until: dict[str, float] = {}
+bot_sent_message_ids: OrderedDict[str, float] = OrderedDict()
 
 PALABRAS_ANATOMY = (
     "easy anatomy",
@@ -66,6 +70,38 @@ MENSAJES_ANATOMY = (
     "https://drcarlospetit.com/anatomy",
 )
 
+PALABRAS_FARMACO = (
+    "farmaco facil",
+    "farmaco",
+    "farmacologia",
+)
+
+MENSAJES_FARMACO = (
+    (
+        "Con gusto le compartimos la información del curso Fármaco Fácil.\n\n"
+        "Puede consultar el temario completo, detalles e inscripción directamente en nuestra plataforma oficial:\n"
+        "https://drcarlospetit.com"
+    ),
+)
+
+PALABRAS_HUMANO = (
+    "hablar con el doctor",
+    "hablar con el dr",
+    "hablar con carlos",
+    "comunicarme con el doctor",
+    "comunicarme con el dr",
+    "consulta personal",
+    "asesor",
+    "humano",
+)
+
+MENSAJES_HUMANO = (
+    (
+        "Perfecto. Hemos derivado su mensaje al Dr. Carlos Petit.\n\n"
+        "Por favor, deje su consulta detallada a continuación y le responderemos personalmente a la brevedad posible."
+    ),
+)
+
 PALABRAS_CURSO_GENERAL = (
     "curso",
     "cursos",
@@ -76,16 +112,25 @@ PALABRAS_CURSO_GENERAL = (
     "inscripcion",
     "clase",
     "clases",
-    "farmaco",
     "blue sky",
     "implantes",
 )
 
 MENSAJES_CURSO_GENERAL = (
     (
-        "¡Hola! Gracias por escribirnos. Aquí tienes toda la información, "
-        "temarios e inscripción de nuestros cursos disponibles: "
+        "Hola, gracias por escribirnos. Aquí puede consultar toda la información, "
+        "temarios e inscripción de nuestros cursos disponibles:\n"
         "https://drcarlospetit.com"
+    ),
+)
+
+MENSAJES_BIENVENIDA = (
+    (
+        "Hola, gracias por contactar al equipo académico del Dr. Carlos Petit.\n\n"
+        "Para brindarle una atención inmediata, por favor responda con el número de la opción de su interés:\n\n"
+        "1️⃣ Curso EASY ANATOMY 3D (temario, fechas e inscripción)\n"
+        "2️⃣ Curso Fármaco Fácil (información e inscripción)\n"
+        "3️⃣ Comunicarse directamente con el Dr. Carlos Petit"
     ),
 )
 
@@ -144,28 +189,56 @@ def es_mensaje_duplicado(message_id: str | None) -> bool:
     return False
 
 
-def esta_en_cooldown(sender_id: str) -> bool:
-    """Evita enviar múltiples respuestas idénticas seguidas al mismo usuario."""
-    if COOLDOWN_SECONDS <= 0:
+def esta_en_cooldown(sender_id: str, categoria: str) -> bool:
+    """Evita repetir la misma categoría de respuesta (60 s normal, 24 h para bienvenida)."""
+    ventana = WELCOME_COOLDOWN_SECONDS if categoria == "bienvenida" else COOLDOWN_SECONDS
+    if ventana <= 0:
         return False
-    ultimo_envio = last_reply_by_sender.get(sender_id)
-    if ultimo_envio and (time.time() - ultimo_envio) < COOLDOWN_SECONDS:
+    ultimo_envio = last_reply_by_sender_cat.get((sender_id, categoria))
+    if ultimo_envio and (time.time() - ultimo_envio) < ventana:
         return True
     return False
 
 
-def registrar_envio(sender_id: str) -> None:
+def registrar_envio(sender_id: str, categoria: str) -> None:
     ahora = time.time()
-    last_reply_by_sender[sender_id] = ahora
-    # Limpieza básica para evitar crecimiento indefinido en memoria
-    if len(last_reply_by_sender) > MAX_PROCESSED_IDS:
+    last_reply_by_sender_cat[(sender_id, categoria)] = ahora
+    if len(last_reply_by_sender_cat) > MAX_PROCESSED_IDS:
         expirados = [
-            uid
-            for uid, ts in last_reply_by_sender.items()
-            if (ahora - ts) >= max(COOLDOWN_SECONDS, 60)
+            clave
+            for clave, ts in last_reply_by_sender_cat.items()
+            if (ahora - ts) >= max(WELCOME_COOLDOWN_SECONDS, COOLDOWN_SECONDS, 60)
         ]
+        for clave in expirados:
+            last_reply_by_sender_cat.pop(clave, None)
+
+
+def activar_human_handoff(user_id: str) -> None:
+    """Pausa el bot para este usuario durante HANDOFF_PAUSE_SECONDS (por defecto 24 h)."""
+    ahora = time.time()
+    human_handoff_until[user_id] = ahora + HANDOFF_PAUSE_SECONDS
+    if len(human_handoff_until) > MAX_PROCESSED_IDS:
+        expirados = [uid for uid, hasta in human_handoff_until.items() if hasta <= ahora]
         for uid in expirados:
-            last_reply_by_sender.pop(uid, None)
+            human_handoff_until.pop(uid, None)
+
+
+def esta_en_human_handoff(user_id: str) -> bool:
+    hasta = human_handoff_until.get(user_id)
+    if not hasta:
+        return False
+    if time.time() < hasta:
+        return True
+    human_handoff_until.pop(user_id, None)
+    return False
+
+
+def registrar_mid_bot(message_id: str | None) -> None:
+    if not message_id:
+        return
+    bot_sent_message_ids[message_id] = time.time()
+    if len(bot_sent_message_ids) > MAX_PROCESSED_IDS:
+        bot_sent_message_ids.popitem(last=False)
 
 
 def obtener_base_url_graph() -> str:
@@ -201,6 +274,11 @@ def enviar_mensaje(recipient_id: str, texto: str) -> bool:
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         if 200 <= response.status_code < 300:
+            try:
+                resp_json = response.json()
+                registrar_mid_bot(resp_json.get("message_id"))
+            except ValueError:
+                pass
             logger.info("DM enviado correctamente a %s (HTTP %s).", recipient_id, response.status_code)
             return True
 
@@ -248,15 +326,35 @@ def enviar_secuencia(recipient_id: str, mensajes: tuple[str, ...]) -> bool:
     return al_menos_uno_enviado
 
 
-def seleccionar_respuesta(texto_normalizado: str, es_anuncio: bool) -> tuple[str, tuple[str, ...]] | None:
-    """Devuelve (categoria, mensajes) según prioridad: Anuncio/Anatomy > Cursos general."""
-    if es_anuncio or any(palabra in texto_normalizado for palabra in PALABRAS_ANATOMY):
+def seleccionar_respuesta(texto_normalizado: str, es_anuncio: bool) -> tuple[str, tuple[str, ...]]:
+    """Devuelve (categoria, mensajes) según prioridad:
+    1) Anuncio / opción 1 / Easy Anatomy
+    2) Opción 2 / Fármaco Fácil
+    3) Opción 3 / Hablar con el Dr. Carlos Petit (Human Handoff)
+    4) Palabras generales de cursos
+    5) Bienvenida con menú profesional (cualquier otro DM)
+    """
+    if (
+        es_anuncio
+        or texto_normalizado in ("1", "1️⃣", "opcion 1")
+        or any(palabra in texto_normalizado for palabra in PALABRAS_ANATOMY)
+    ):
         return ("easy_anatomy", MENSAJES_ANATOMY)
+
+    if texto_normalizado in ("2", "2️⃣", "opcion 2") or any(
+        palabra in texto_normalizado for palabra in PALABRAS_FARMACO
+    ):
+        return ("farmaco_facil", MENSAJES_FARMACO)
+
+    if texto_normalizado in ("3", "3️⃣", "opcion 3") or any(
+        palabra in texto_normalizado for palabra in PALABRAS_HUMANO
+    ):
+        return ("human_handoff", MENSAJES_HUMANO)
 
     if any(palabra in texto_normalizado for palabra in PALABRAS_CURSO_GENERAL):
         return ("cursos_general", MENSAJES_CURSO_GENERAL)
 
-    return None
+    return ("bienvenida", MENSAJES_BIENVENIDA)
 
 
 def procesar_evento_mensaje(messaging_event: dict) -> None:
@@ -267,11 +365,21 @@ def procesar_evento_mensaje(messaging_event: dict) -> None:
     if not message and not postback and not es_anuncio:
         return
 
-    # Prevención de bucles: ignorar ecos, mensajes borrados o no soportados
-    if message and (
-        message.get("is_echo") or message.get("is_deleted") or message.get("is_unsupported")
-    ):
-        logger.debug("Evento ignorado (echo/deleted/unsupported).")
+    # Si es un eco: si NO lo envió este bot, significa que el doctor respondió manualmente -> pausar bot 24 h
+    if message and message.get("is_echo"):
+        echo_mid = message.get("mid")
+        recipient_id = str(messaging_event.get("recipient", {}).get("id", "")).strip()
+        if recipient_id and echo_mid not in bot_sent_message_ids:
+            activar_human_handoff(recipient_id)
+            logger.info(
+                "Respuesta manual detectada hacia %s; bot pausado por %ss.",
+                recipient_id,
+                HANDOFF_PAUSE_SECONDS,
+            )
+        return
+
+    if message and (message.get("is_deleted") or message.get("is_unsupported")):
+        logger.debug("Evento ignorado (deleted/unsupported).")
         return
 
     sender_id = str(messaging_event.get("sender", {}).get("id", "")).strip()
@@ -302,6 +410,10 @@ def procesar_evento_mensaje(messaging_event: dict) -> None:
         logger.debug("Mensaje sin texto (posible adjunto/reacción) de %s.", sender_id)
         return
 
+    if esta_en_human_handoff(sender_id):
+        logger.info("Human handoff activo para %s; el bot no interrumpe.", sender_id)
+        return
+
     texto_normalizado = normalizar_texto(texto_original)
     logger.info(
         "DM recibido de %s (id=%s, ad=%s): %r",
@@ -311,15 +423,11 @@ def procesar_evento_mensaje(messaging_event: dict) -> None:
         texto_original,
     )
 
-    seleccion = seleccionar_respuesta(texto_normalizado, es_anuncio)
-    if not seleccion:
-        return
+    categoria, mensajes = seleccionar_respuesta(texto_normalizado, es_anuncio)
 
-    categoria, mensajes = seleccion
-    if esta_en_cooldown(sender_id):
+    if esta_en_cooldown(sender_id, categoria):
         logger.info(
-            "Cooldown activo (%ss) para %s; se omite respuesta (%s).",
-            COOLDOWN_SECONDS,
+            "Cooldown activo para %s (categoria=%s); se omite respuesta repetida.",
             sender_id,
             categoria,
         )
@@ -327,7 +435,9 @@ def procesar_evento_mensaje(messaging_event: dict) -> None:
 
     logger.info("Enviando secuencia '%s' (%d mensajes) a %s.", categoria, len(mensajes), sender_id)
     if enviar_secuencia(sender_id, mensajes):
-        registrar_envio(sender_id)
+        registrar_envio(sender_id, categoria)
+        if categoria == "human_handoff":
+            activar_human_handoff(sender_id)
 
 
 @app.route("/", methods=["GET"])
