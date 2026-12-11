@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import logging
 import os
+import threading
 import time
 import unicodedata
 from collections import OrderedDict
@@ -37,18 +38,22 @@ APP_SECRET = os.environ.get("APP_SECRET", "").strip()  # Opcional: valida X-Hub-
 GRAPH_API_VERSION = os.environ.get("GRAPH_API_VERSION", "v21.0").strip()
 GRAPH_API_BASE_URL = os.environ.get("GRAPH_API_BASE_URL", "").strip()
 
-# Motor de IA (Google Gemini API - modelo actual gemini-4-hydrogen)
+# Motor de IA (Google Gemini API - modelo ultrarrápido gemini-3.5-flash-lite)
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
 # Ventanas y límites operativos
 SESSION_TTL_SECONDS = int(os.environ.get("SESSION_TTL_SECONDS", "86400"))  # 24 h (ventana Meta)
 COOLDOWN_SECONDS = int(os.environ.get("COOLDOWN_SECONDS", "15"))
-PAUSA_ENTRE_MENSAJES_SEGUNDOS = float(os.environ.get("PAUSA_ENTRE_MENSAJES_SEGUNDOS", "0.8"))
+PAUSA_ENTRE_MENSAJES_SEGUNDOS = float(os.environ.get("PAUSA_ENTRE_MENSAJES_SEGUNDOS", "0.3"))
+ASYNC_WEBHOOK_PROCESSING = os.environ.get("ASYNC_WEBHOOK_PROCESSING", "true").lower() == "true"
 MAX_HISTORY_MESSAGES = 6
 MAX_PROCESSED_IDS = 1500
 MAX_IG_MESSAGE_CHARS = 980  # Margen seguro bajo el límite oficial de 1000 caracteres de IG
 REQUEST_TIMEOUT_SECONDS = 10
+
+# Sesión HTTP persistente (reutiliza conexiones TLS con Meta para respuestas más rápidas)
+http_session = requests.Session()
 
 WHATSAPP_NUMERO = "+1 321-900-5570"
 WHATSAPP_URL = "https://wa.me/13219005570"
@@ -480,7 +485,7 @@ def _post_meta_mensaje(recipient: dict[str, str], texto: str) -> bool:
     }
 
     try:
-        response = requests.post(
+        response = http_session.post(
             url,
             headers=headers,
             json=payload,
@@ -538,7 +543,7 @@ def responder_comentario_publico(comment_id: str, texto: str) -> bool:
         "Content-Type": "application/json",
     }
     try:
-        response = requests.post(
+        response = http_session.post(
             url,
             headers=headers,
             json={"message": texto},
@@ -981,22 +986,7 @@ def verificar_webhook():
     return "Error de verificación", 403
 
 
-@app.route("/webhook", methods=["POST"])
-def recibir_eventos():
-    if not verificar_firma_meta(request.get_data(), request.headers.get("X-Hub-Signature-256")):
-        logger.warning("Firma X-Hub-Signature-256 inválida. Solicitud rechazada.")
-        return "Firma inválida", 403
-
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        logger.warning("Payload POST inválido o vacío en /webhook.")
-        return "Payload inválido", 400
-
-    logger.info("Webhook POST recibido: object=%s, entries=%d", data.get("object"), len(data.get("entry", [])))
-
-    if data.get("object") != "instagram":
-        return "EVENT_IGNORED", 200
-
+def procesar_payload_webhook(data: dict[str, Any]) -> None:
     for entry in data.get("entry", []):
         for messaging_event in entry.get("messaging", []):
             try:
@@ -1016,6 +1006,28 @@ def recibir_eventos():
                     procesar_evento_comentario(valor)
             except Exception as exc:
                 logger.exception("Error inesperado procesando evento changes (%s): %s", field, exc)
+
+
+@app.route("/webhook", methods=["POST"])
+def recibir_eventos():
+    if not verificar_firma_meta(request.get_data(), request.headers.get("X-Hub-Signature-256")):
+        logger.warning("Firma X-Hub-Signature-256 inválida. Solicitud rechazada.")
+        return "Firma inválida", 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        logger.warning("Payload POST inválido o vacío en /webhook.")
+        return "Payload inválido", 400
+
+    logger.info("Webhook POST recibido: object=%s, entries=%d", data.get("object"), len(data.get("entry", [])))
+
+    if data.get("object") != "instagram":
+        return "EVENT_IGNORED", 200
+
+    if ASYNC_WEBHOOK_PROCESSING:
+        threading.Thread(target=procesar_payload_webhook, args=(data,), daemon=True).start()
+    else:
+        procesar_payload_webhook(data)
 
     return "EVENT_RECEIVED", 200
 

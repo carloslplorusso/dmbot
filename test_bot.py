@@ -10,6 +10,7 @@ def reset_state() -> None:
     bot.bot_sent_message_ids.clear()
     bot.last_reply_by_sender_cat.clear()
     bot.PAUSA_ENTRE_MENSAJES_SEGUNDOS = 0
+    bot.ASYNC_WEBHOOK_PROCESSING = False
 
 
 def test_escenario_1_saludo_y_menu():
