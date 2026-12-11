@@ -88,13 +88,12 @@ def obtener_cliente_gemini():
 # 3. BASE DE CONOCIMIENTO, MENSAJES CONCRETOS Y CAMPAÑAS COMMENT-TO-DM
 # ==============================================================================
 MENSAJE_BIENVENIDA_MENU = (
-    "¡Hola! Qué gusto saludarte por aquí 🙌 Soy el asistente del Dr. Carlos Petit "
-    "(Odontólogo y Cirujano Bucomaxilofacial).\n\n"
-    "Cuéntame con tus propias palabras en qué te puedo ayudar, o elige el número de la opción que te interese:\n\n"
-    "1️⃣ Curso EASY ANATOMY 3D (anatomía aplicada de cabeza y cuello en 3D)\n"
-    "2️⃣ Curso Fármaco Fácil (antibióticos y analgésicos en odontología)\n"
-    "3️⃣ INBDE Pro / INBDE Pro Lab (preparación para odontólogos internacionales)\n"
-    "4️⃣ Hablar directamente con el Dr. Carlos Petit (atención personalizada)"
+    "¡Hola!\n\n"
+    "Cuéntame en qué te puedo ayudar, o elige el número de la opción que te interese:\n\n"
+    "1️⃣ Hablar con el Dr. Carlos Petit Lorusso\n"
+    "2️⃣ Curso EASY ANATOMY 3D (anatomía aplicada de cabeza y cuello en 3D)\n"
+    "3️⃣ INBDE Pro / INBDE Pro Lab\n"
+    "4️⃣ Curso Fármaco Fácil (antibióticos y analgésicos en odontología)"
 )
 
 MENSAJES_EASY_ANATOMY = (
@@ -131,18 +130,21 @@ MENSAJES_INBDE_PRO = (
         "en su preparación para aprobar el INBDE con un método estructurado y realista 🌎🦷\n\n"
         "✅ Clases de preparación en vivo enfocadas en razonamiento clínico y casos tipo examen.\n"
         "✅ Acceso a la plataforma de práctica interactiva en INBDE Pro Lab para entrenar con preguntas actualizadas.\n\n"
-        "Para empezar, puedes explorar el programa y la plataforma aquí:\n"
-        "https://inbdeprolab.com\n\n"
-        "¿En qué etapa de tu proceso hacia el INBDE te encuentras? Si quieres orientación directa, "
-        "escribe 4 y te paso el WhatsApp personal del Dr. Carlos Petit."
+        "¿En qué etapa de tu proceso hacia el INBDE te encuentras?"
     ),
 )
 
 MENSAJE_CIERRE_WHATSAPP = (
-    "Para atenderte personalmente y resolver esto rápido, escríbeme directo a mi WhatsApp personal: "
-    f"{WHATSAPP_NUMERO} (o toca aquí: {WHATSAPP_URL}).\n\n"
-    "¡Por allá te respondo yo mismo! Si en otro momento quieres volver a ver el menú de cursos, "
-    "solo escríbeme la palabra \"menú\"."
+    f"Para atenderte personalmente, escríbeme directo a mi WhatsApp personal: {WHATSAPP_NUMERO}\n"
+    "o toca aquí:\n\n"
+    f"{WHATSAPP_URL}"
+)
+
+MENSAJE_RESALUDO = (
+    "¡Hola!\n\n"
+    f"Para atenderte personalmente, escríbeme directo a mi WhatsApp personal: {WHATSAPP_NUMERO}\n"
+    "o toca aquí:\n\n"
+    f"{WHATSAPP_URL}"
 )
 
 # Campañas Comment-to-DM listas para activar cuando tengas tu post/reel y mensaje.
@@ -193,7 +195,7 @@ BASE DE CONOCIMIENTO OFICIAL (NO INVENTES DATOS FUERA DE ESTO):
 
 REGLAS DE CONDUCCIÓN:
 - Si el usuario reporta un enlace roto, un problema técnico, pide hablar con el Dr. Carlos Petit o pregunta por algo fuera del menú (como fellowships, eventos presenciales o consultas clínicas particulares), valida primero su mensaje con empatía, aclara lo que aplique (por ejemplo, que los cursos online son 100% virtuales con grabaciones si preguntó si era solo presencial) y ofrece el cierre cercano con el WhatsApp personal {WHATSAPP_NUMERO} ({WHATSAPP_URL}).
-- Si el usuario hace una pregunta abierta sobre un curso, respóndela con precisión y cierra invitándolo a elegir una opción (1 Easy Anatomy 3D, 2 Fármaco Fácil, 3 INBDE Pro, 4 WhatsApp directo) o pasar a su inscripción.
+- Si el usuario hace una pregunta abierta sobre un curso, respóndela con precisión y cierra invitándolo a elegir una opción (1 Hablar con el Dr. Carlos Petit Lorusso, 2 Easy Anatomy 3D, 3 INBDE Pro / INBDE Pro Lab, 4 Fármaco Fácil) o pasar a su inscripción.
 """
 
 # ==============================================================================
@@ -649,24 +651,16 @@ def respuesta_determinista_abierta(
         return ("soporte_historia_fallback", ("\n\n".join(partes),), ESTADO_DERIVADO_WHATSAPP)
 
     if contexto_extra.get("es_respuesta_historia"):
-        respuesta = (
-            "¡Hola! Gracias por responder a la historia 🙌 Qué gusto tenerte por aquí.\n\n"
-            "Si buscas información sobre alguno de nuestros programas, dime cuál te interesa "
-            "o responde con el número:\n\n"
-            "1️⃣ EASY ANATOMY 3D\n"
-            "2️⃣ Fármaco Fácil\n"
-            "3️⃣ INBDE Pro / INBDE Pro Lab\n"
-            "4️⃣ Hablar directo con el Dr. Carlos Petit por WhatsApp"
-        )
+        respuesta = "¡Hola! Gracias por responder a la historia! Qué gusto tenerte por aquí."
         return ("historia_fallback", (respuesta,), ESTADO_EXPLORANDO)
 
     if sesion["saludo_enviado"]:
         respuesta = (
             "¡Con mucho gusto te ayudo! Cuéntame un poco más o elige una opción rápida:\n\n"
-            "1️⃣ EASY ANATOMY 3D\n"
-            "2️⃣ Fármaco Fácil\n"
+            "1️⃣ Hablar con el Dr. Carlos Petit Lorusso\n"
+            "2️⃣ Curso EASY ANATOMY 3D\n"
             "3️⃣ INBDE Pro / INBDE Pro Lab\n"
-            "4️⃣ Hablar directo con el Dr. Carlos Petit por WhatsApp"
+            "4️⃣ Curso Fármaco Fácil"
         )
         return ("guia_rapida", (respuesta,), ESTADO_EXPLORANDO)
 
@@ -711,19 +705,19 @@ def decidir_respuesta(
 
     # 3. Opciones directas por número o menú explícito
     if texto_norm in ("1", "1️⃣", "opcion 1"):
-        sesion["curso_actual"] = "EASY ANATOMY 3D"
-        return ("easy_anatomy", MENSAJES_EASY_ANATOMY, ESTADO_DETALLE_CURSO)
+        return ("cierre_whatsapp", (MENSAJE_CIERRE_WHATSAPP,), ESTADO_DERIVADO_WHATSAPP)
 
     if texto_norm in ("2", "2️⃣", "opcion 2"):
-        sesion["curso_actual"] = "Fármaco Fácil"
-        return ("farmaco_facil", MENSAJES_FARMACO_FACIL, ESTADO_DETALLE_CURSO)
+        sesion["curso_actual"] = "EASY ANATOMY 3D"
+        return ("easy_anatomy", MENSAJES_EASY_ANATOMY, ESTADO_DETALLE_CURSO)
 
     if texto_norm in ("3", "3️⃣", "opcion 3"):
         sesion["curso_actual"] = "INBDE Pro"
         return ("inbde_pro", MENSAJES_INBDE_PRO, ESTADO_DETALLE_CURSO)
 
     if texto_norm in ("4", "4️⃣", "opcion 4"):
-        return ("cierre_whatsapp", (MENSAJE_CIERRE_WHATSAPP,), ESTADO_DERIVADO_WHATSAPP)
+        sesion["curso_actual"] = "Fármaco Fácil"
+        return ("farmaco_facil", MENSAJES_FARMACO_FACIL, ESTADO_DETALLE_CURSO)
 
     if any(p in texto_norm for p in PALABRAS_MENU):
         return ("menu_explicito", (MENSAJE_BIENVENIDA_MENU,), ESTADO_EXPLORANDO)
@@ -732,15 +726,7 @@ def decidir_respuesta(
     if texto_norm in PALABRAS_SALUDO and not es_historia:
         if not sesion["saludo_enviado"]:
             return ("bienvenida", (MENSAJE_BIENVENIDA_MENU,), ESTADO_EXPLORANDO)
-        return (
-            "re_saludo",
-            (
-                "¡Hola de nuevo! 😊 ¿Sobre cuál de los programas te gustaría conversar? "
-                "Puedes escribirme tu duda o responder 1 (Easy Anatomy 3D), 2 (Fármaco Fácil), "
-                "3 (INBDE Pro) o 4 (WhatsApp directo del Dr. Carlos Petit)."
-            ),
-            ESTADO_EXPLORANDO,
-        )
+        return ("re_saludo", (MENSAJE_RESALUDO,), ESTADO_DERIVADO_WHATSAPP)
 
     # 5. Si el mensaje es una pregunta abierta compleja (historia, link roto, múltiples dudas),
     #    priorizamos Gemini para responder con empatía y precisión antes del fallback.

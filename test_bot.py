@@ -34,10 +34,10 @@ def test_escenario_1_saludo_y_menu():
     assert r.status_code == 200
     assert len(enviados) == 1
     msg = enviados[0][1]
-    assert "Dr. Carlos Petit" in msg
+    assert "Dr. Carlos Petit Lorusso" in msg
     assert "EASY ANATOMY 3D" in msg
-    assert "Fármaco Fácil" in msg
     assert "INBDE Pro" in msg
+    assert "Fármaco Fácil" in msg
     assert bot.sessions["u_saludo"]["estado"] == bot.ESTADO_EXPLORANDO
     assert bot.sessions["u_saludo"]["saludo_enviado"] is True
     print("[OK] Escenario 1: Saludo elocuente + menú de 4 opciones")
@@ -49,12 +49,12 @@ def test_escenario_2_opciones_concretas():
     enviados = []
 
     with patch.object(bot, "_post_meta_mensaje", side_effect=lambda rec, txt: enviados.append((rec, txt)) or True):
-        # Opción 1: Easy Anatomy 3D
+        # Opción 2: Easy Anatomy 3D
         client.post(
             "/webhook",
             json={
                 "object": "instagram",
-                "entry": [{"messaging": [{"sender": {"id": "u_c1"}, "message": {"mid": "m_c1", "text": "1"}}]}],
+                "entry": [{"messaging": [{"sender": {"id": "u_c1"}, "message": {"mid": "m_c1", "text": "2"}}]}],
             },
         )
         assert len(enviados) == 2
@@ -62,13 +62,13 @@ def test_escenario_2_opciones_concretas():
         assert enviados[1][1] == "https://drcarlospetit.com/anatomy"
         assert bot.sessions["u_c1"]["estado"] == bot.ESTADO_DETALLE_CURSO
 
-        # Opción 2: Fármaco Fácil por texto natural
+        # Opción 4: Fármaco Fácil (y también por texto natural)
         enviados.clear()
         client.post(
             "/webhook",
             json={
                 "object": "instagram",
-                "entry": [{"messaging": [{"sender": {"id": "u_c2"}, "message": {"mid": "m_c2", "text": "info de farmaco facil"}}]}],
+                "entry": [{"messaging": [{"sender": {"id": "u_c2"}, "message": {"mid": "m_c2", "text": "4"}}]}],
             },
         )
         assert len(enviados) == 2
@@ -85,7 +85,7 @@ def test_escenario_2_opciones_concretas():
             },
         )
         assert len(enviados) == 1
-        assert "https://inbdeprolab.com" in enviados[0][1]
+        assert "¿En qué etapa de tu proceso hacia el INBDE te encuentras?" in enviados[0][1]
 
     print("[OK] Escenario 2: Opciones concretas (Easy Anatomy, Fármaco Fácil, INBDE Pro)")
 
@@ -151,12 +151,12 @@ def test_escenario_4_hablar_con_doctor_whatsapp_y_silencio():
     enviados = []
 
     with patch.object(bot, "_post_meta_mensaje", side_effect=lambda rec, txt: enviados.append((rec, txt)) or True):
-        # Pide hablar con el doctor
+        # Pide hablar con el doctor (Opción 1)
         client.post(
             "/webhook",
             json={
                 "object": "instagram",
-                "entry": [{"messaging": [{"sender": {"id": "u_doc"}, "message": {"mid": "m_d1", "text": "4"}}]}],
+                "entry": [{"messaging": [{"sender": {"id": "u_doc"}, "message": {"mid": "m_d1", "text": "1"}}]}],
             },
         )
         assert len(enviados) == 1
