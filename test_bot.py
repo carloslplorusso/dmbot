@@ -41,6 +41,27 @@ def test_escenario_1_saludo_y_menu():
     assert "Fármaco Fácil" in msg
     assert bot.sessions["u_saludo"]["estado"] == bot.ESTADO_EXPLORANDO
     assert bot.sessions["u_saludo"]["saludo_enviado"] is True
+
+    # Saludo más largo ("Hola doctor, ¿cómo está?") también debe enviar el menú exacto sin llamar a Gemini
+    enviados.clear()
+    with (
+        patch.object(bot, "generar_respuesta_gemini", side_effect=AssertionError("No debe llamar a Gemini en saludo")),
+        patch.object(bot, "_post_meta_mensaje", side_effect=lambda rec, txt: enviados.append((rec, txt)) or True),
+    ):
+        r2 = client.post(
+            "/webhook",
+            json={
+                "object": "instagram",
+                "entry": [
+                    {
+                        "messaging": [
+                            {"sender": {"id": "u_saludo2"}, "message": {"mid": "m_s2", "text": "Hola doctor, ¿cómo está?"}}
+                        ]
+                    }
+                ],
+            },
+        )
+    assert r2.status_code == 200 and enviados[0][1] == bot.MENSAJE_BIENVENIDA_MENU
     print("[OK] Escenario 1: Saludo elocuente + menú de 4 opciones")
 
 
