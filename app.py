@@ -111,8 +111,8 @@ MENSAJES_EASY_ANATOMY = (
         "🗓️ Modalidad: 3 clases en vivo por Zoom (8:00 PM VET).\n"
         "🎥 Incluye material de estudio + 20 días de grabaciones en HD en tu aula virtual.\n"
         "🔥 Inversión: $29 USD (o en Bs. a tasa BCV).\n\n"
-        "Para inscribirte y ver el temario completo, toca la siguiente imagen. "
-        "¿Te gustaría formalizar tu cupo o tienes alguna duda puntual sobre el curso?"
+        "Para inscribirte toca la siguiente imagen. Si tienes alguna duda o prefieres atención directa, "
+        f"escríbeme a mi WhatsApp personal {WHATSAPP_NUMERO} ({WHATSAPP_URL})."
     ),
     "https://drcarlospetit.com/anatomy",
 )
@@ -123,8 +123,9 @@ MENSAJES_FARMACO_FACIL = (
         "Está enfocado en la prescripción segura y basada en evidencia de antibióticos y analgésicos "
         "en odontología, para que sepas exactamente qué indicar, en qué dosis y en qué paciente sin dudas.\n\n"
         "💻 Modalidad: 100% online con acceso a las grabaciones y material de apoyo.\n"
-        "📝 Cómo inscribirte: entra al enlace de abajo, revisa el temario y elige tu método de pago para activar tu acceso.\n\n"
-        "¿Quieres que te ayude con algún detalle de la inscripción o prefieres hablar directo por WhatsApp?"
+        "📝 Entra al enlace de abajo para ver el temario e inscribirte.\n\n"
+        f"Para atención directa o dudas sobre tu inscripción, escríbeme a mi WhatsApp personal: {WHATSAPP_NUMERO}\n"
+        f"{WHATSAPP_URL}"
     ),
     "https://drcarlospetit.com/farmacofacil",
 )
@@ -135,7 +136,9 @@ MENSAJES_INBDE_PRO = (
         "en su preparación para aprobar el INBDE con un método estructurado y realista 🌎🦷\n\n"
         "✅ Clases de preparación en vivo enfocadas en razonamiento clínico y casos tipo examen.\n"
         "✅ Acceso a la plataforma de práctica interactiva en INBDE Pro Lab para entrenar con preguntas actualizadas.\n\n"
-        "¿En qué etapa de tu proceso hacia el INBDE te encuentras?"
+        "¿En qué etapa de tu proceso hacia el INBDE te encuentras?\n\n"
+        f"Para orientarte personalmente y no perder tu mensaje por aquí, escríbeme directo a mi WhatsApp: {WHATSAPP_NUMERO}\n"
+        f"{WHATSAPP_URL}"
     ),
 )
 
@@ -193,17 +196,14 @@ BASE DE CONOCIMIENTO OFICIAL (NO INVENTES DATOS):
    Prescripción odontológica práctica y segura, 100% online con grabaciones y material de apoyo.
    Enlace: https://drcarlospetit.com/farmacofacil
 
-REGLAS DE CIERRE:
-- Si el usuario reporta un enlace roto, problema técnico, pide hablar con el doctor o pregunta algo fuera de los cursos, responde breve su duda y cierra EXACTAMENTE con:
+REGLAS DE CIERRE (PRIORIDAD MÁXIMA — DIRIGIR A WHATSAPP):
+- Tu objetivo principal en TODA pregunta abierta es responder la duda de forma breve y precisa (1 a 2 líneas) y SIEMPRE dirigir al usuario al WhatsApp personal del Dr. Carlos Petit para no perder el mensaje dentro de Instagram.
+- Cierra SIEMPRE tus respuestas con este llamado directo a WhatsApp:
   Para atenderte personalmente, escríbeme directo a mi WhatsApp personal: {WHATSAPP_NUMERO}
   o toca aquí:
 
   {WHATSAPP_URL}
-- Si el usuario hizo una pregunta general sin elegir curso todavía, responde breve y muestra el menú en lista vertical (NUNCA en párrafo corrido):
-  1️⃣ Hablar con el Dr. Carlos Petit Lorusso
-  2️⃣ Curso EASY ANATOMY 3D
-  3️⃣ INBDE Pro / INBDE Pro Lab
-  4️⃣ Curso Fármaco Fácil
+- Solo incluye el enlace del curso (anatomy o farmacofacil) si preguntaron específicamente por ese curso, pero igual cierra invitando al WhatsApp personal.
 """
 
 # ==============================================================================
@@ -659,18 +659,14 @@ def respuesta_determinista_abierta(
         return ("soporte_historia_fallback", ("\n\n".join(partes),), ESTADO_DERIVADO_WHATSAPP)
 
     if contexto_extra.get("es_respuesta_historia"):
-        respuesta = "¡Hola! Gracias por responder a la historia! Qué gusto tenerte por aquí."
-        return ("historia_fallback", (respuesta,), ESTADO_EXPLORANDO)
+        respuesta = (
+            "¡Hola! Gracias por responder a la historia! Qué gusto tenerte por aquí.\n\n"
+            f"{MENSAJE_CIERRE_WHATSAPP}"
+        )
+        return ("historia_fallback", (respuesta,), ESTADO_DERIVADO_WHATSAPP)
 
     if sesion["saludo_enviado"]:
-        respuesta = (
-            "¡Con mucho gusto te ayudo! Cuéntame un poco más o elige una opción rápida:\n\n"
-            "1️⃣ Hablar con el Dr. Carlos Petit Lorusso\n"
-            "2️⃣ Curso EASY ANATOMY 3D\n"
-            "3️⃣ INBDE Pro / INBDE Pro Lab\n"
-            "4️⃣ Curso Fármaco Fácil"
-        )
-        return ("guia_rapida", (respuesta,), ESTADO_EXPLORANDO)
+        return ("guia_whatsapp", (MENSAJE_CIERRE_WHATSAPP,), ESTADO_DERIVADO_WHATSAPP)
 
     return ("bienvenida", (MENSAJE_BIENVENIDA_MENU,), ESTADO_EXPLORANDO)
 
